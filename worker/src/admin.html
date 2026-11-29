@@ -273,9 +273,12 @@ $('logout').addEventListener('click',function(){
 });
 
 // ---------- נתונים ----------
-function inSlide(s){s=s||{};return {src:s.src||'',title:s.title||'',body:s.body||'',seconds:s.seconds?String(s.seconds):'',video:s.type==='video'};}
+function inSlide(s){s=s||{};return {src:s.src||'',title:s.title||'',body:s.body||'',seconds:s.seconds?String(s.seconds):'',video:s.type==='video',yt:s.type==='youtube'?(s.id||''):''};}
+// יוטיוב (29.11.2026): מזהה בן 11 תווים מתוך קישור youtu.be / watch?v= / shorts / embed
+function ytId(u){u=String(u||'').trim();var m=/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(u);return m?m[1]:/^[A-Za-z0-9_-]{11}$/.test(u)?u:'';}
 function outSlide(s){
   var t=s.title.trim(),b=s.body.trim(),o;
+  if(s.yt){o={type:'youtube',id:s.yt};if(t)o.title=t;if(Number(s.seconds)>=2)o.seconds=Math.round(Number(s.seconds));return o;}
   if(!s.src&&!t&&!b)return null;
   o=s.video&&s.src?{type:'video',src:s.src}:s.src?(t||b?{type:'image-text',src:s.src}:{type:'image',src:s.src}):{type:'text'};   // סרטון (27.11.2026): מתנגן עד הסוף
   if(t)o.title=t;if(b)o.body=b;
@@ -416,7 +419,10 @@ function musicList(box,list,isWin,onChange){
 // ---------- שקופיות ----------
 function thumb(s){
   var t=h('div',{class:'thumb'});
-  if(s.src){
+  if(s.yt){
+    t.appendChild(h('div',{class:'pic'},[h('img',{src:'https://i.ytimg.com/vi/'+s.yt+'/hqdefault.jpg',alt:''})]));
+    t.appendChild(h('div',{class:'cap'},[h('b',{text:'▶ יוטיוב'+(s.title.trim()?' · '+s.title:'')}),h('span',{text:'צריך אינטרנט בזמן הניגון'})]));
+  }else if(s.src){
     t.appendChild(h('div',{class:'pic'},[s.video?h('video',{src:s.src+'#t=3',muted:'',preload:'metadata'}):h('img',{src:s.src,alt:''})]));
     if(s.title.trim()||s.body.trim())t.appendChild(h('div',{class:'cap'},[h('b',{text:s.title}),h('span',{text:s.body})]));
   }else if(s.title.trim()||s.body.trim()){
@@ -433,6 +439,8 @@ function slideList(box,list){
       tw.innerHTML='';
       tw.appendChild(thumb(s));tw.appendChild(h('div',{class:'num',text:String(i+1)}));
       tw.appendChild(h('div',{class:'picbtns'},[
+        s.yt?h('button',{class:'btn ghost sm',type:'button',text:'החלפת קישור יוטיוב',onclick:function(){
+            var id=ytId(prompt('הדביקו קישור לסרטון ביוטיוב:','https://youtu.be/'+s.yt));if(id){s.yt=id;redraw();changed();}}}):
         s.video?h('button',{class:'btn ghost sm',type:'button',text:'החלפת סרטון',onclick:function(){pickVideo(function(src){
             cfg.arch.unshift(JSON.parse(JSON.stringify(s)));renderArch();s.src=src;redraw();changed();toast('הסרטון הקודם נשמר בארכיון (בתחתית הדף). לא לשכוח לשמור');});}}):
         h('button',{class:'btn ghost sm',type:'button',text:s.src?'החלפת תמונה':'🖼 הוספת תמונה',
@@ -471,6 +479,10 @@ function slideList(box,list){
       var c=box.querySelectorAll('.slide');c[c.length-1].querySelector('input').focus();}}),
     h('button',{class:'btn sm',type:'button',text:'+ תמונות',onclick:function(){
       pick(true,function(a){a.forEach(function(src){list.push(inSlide({src:src}));});slideList(box,list);changed();});}}),
+    h('button',{class:'btn sm',type:'button',text:'+ יוטיוב',title:'קישור לסרטון ביוטיוב. מתנגן עד הסוף, צריך אינטרנט',onclick:function(){
+      var u=prompt('הדביקו קישור לסרטון ביוטיוב:');if(u==null)return;var id=ytId(u);
+      if(!id){toast('זה לא נראה כמו קישור ליוטיוב',true);return;}
+      list.push(inSlide({type:'youtube',id:id}));slideList(box,list);changed();toast('נוסף. לא לשכוח ללחוץ "שמירה ועדכון המסך"');}}),
     h('button',{class:'btn sm',type:'button',text:'+ סרטון',title:'קובץ MP4 עד 24MB. מתנגן עד הסוף, עם קול אם אפשר',onclick:function(){
       pickVideo(function(src,name){list.push(inSlide({type:'video',src:src,title:name}));slideList(box,list);changed();});}})
   ]));
