@@ -8,6 +8,8 @@
 //   GET  /api/images     list of every uploaded picture
 //   GET  /audio/<name>   an uploaded tune (public)
 //   POST /api/audio      upload one tune (mp3/m4a/wav/ogg, up to 20MB), returns {src}
+//   GET  /videos/<name>  an uploaded video (public, mp4, Range supported)   (27.11.2026)
+//   POST /api/video      upload one video (mp4/webm, up to 24MB), returns {src}
 // Storage: KV namespace SCREEN ("config", "img:<name>", "bak:<time>" = previous versions, kept 60 days).
 // Secret: ADMIN_PASSWORD.
 import ADMIN from './admin.html';
@@ -16,6 +18,7 @@ const CORS = { 'access-control-allow-origin': '*' };
 const json = (o, status = 200) => new Response(JSON.stringify(o), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS } });
 const AEXT = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg' };
+const VEXT = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
 
 export default {
@@ -35,6 +38,21 @@ export default {
         const t = await env.SCREEN.get('config');
         if (!t) return json({ error: 'no config yet' }, 404);
         return new Response(t, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS } });
+      }
+      if (p.startsWith('/videos/')) {
+        let name;
+        try { name = decodeURIComponent(p.slice(8)); } catch (e) { return json({ error: 'bad name' }, 400); }
+        const r = await env.SCREEN.getWithMetadata('vid:' + name, 'arrayBuffer');
+        if (!r.value) return json({ error: 'not found' }, 404);
+        const all = r.value.byteLength, type = (r.metadata && r.metadata.type) || 'video/mp4';
+        const base = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff', ...CORS };
+        const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
+        if (m && (m[1] || m[2])) {
+          let a = m[1] ? +m[1] : Math.max(0, all - +m[2]), b = m[1] && m[2] ? Math.min(+m[2], all - 1) : all - 1;
+          if (a >= all || a > b) return new Response(null, { status: 416, headers: { ...base, 'content-range': 'bytes */' + all } });
+          return new Response(req.method === 'HEAD' ? null : r.value.slice(a, b + 1), { status: 206, headers: { ...base, 'content-range': `bytes ${a}-${b}/${all}`, 'content-length': String(b - a + 1) } });
+        }
+        return new Response(req.method === 'HEAD' ? null : r.value, { headers: { ...base, 'content-length': String(all) } });
       }
       if (p.startsWith('/images/') || p.startsWith('/audio/')) {
         const tune = p.startsWith('/audio/');
@@ -101,6 +119,16 @@ export default {
       const name = new Date().toISOString().slice(0, 10) + '-' + rnd + '.' + AEXT[type];
       await env.SCREEN.put('aud:' + name, buf, { metadata: { type } });
       return json({ ok: true, src: 'audio/' + name });
+    }
+    if (p === '/api/video' && req.method === 'POST') {
+      const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!VEXT[type]) return json({ error: 'not a video' }, 415);
+      const buf = await req.arrayBuffer();
+      if (!buf.byteLength || buf.byteLength > 24 * 1024 * 1024) return json({ error: 'too big' }, 413);
+      const rnd = [...crypto.getRandomValues(new Uint8Array(5))].map(b => b.toString(16).padStart(2, '0')).join('');
+      const name = new Date().toISOString().slice(0, 10) + '-' + rnd + '.' + VEXT[type];
+      await env.SCREEN.put('vid:' + name, buf, { metadata: { type } });
+      return json({ ok: true, src: 'videos/' + name });
     }
     return json({ error: 'not found' }, 404);
   }

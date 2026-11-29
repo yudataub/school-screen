@@ -207,6 +207,7 @@ label.f.narrow{flex:0 0 130px}
 </div>
 <div id="toast" hidden></div>
 <input id="file" type="file" accept="image/*" multiple hidden>
+<input id="vfile" type="file" accept="video/mp4,video/webm,.mp4,.webm" hidden>
 <input id="afile" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" multiple hidden>
 
 <script>
@@ -272,11 +273,11 @@ $('logout').addEventListener('click',function(){
 });
 
 // ---------- נתונים ----------
-function inSlide(s){s=s||{};return {src:s.src||'',title:s.title||'',body:s.body||'',seconds:s.seconds?String(s.seconds):''};}
+function inSlide(s){s=s||{};return {src:s.src||'',title:s.title||'',body:s.body||'',seconds:s.seconds?String(s.seconds):'',video:s.type==='video'};}
 function outSlide(s){
   var t=s.title.trim(),b=s.body.trim(),o;
   if(!s.src&&!t&&!b)return null;
-  o=s.src?(t||b?{type:'image-text',src:s.src}:{type:'image',src:s.src}):{type:'text'};
+  o=s.video&&s.src?{type:'video',src:s.src}:s.src?(t||b?{type:'image-text',src:s.src}:{type:'image',src:s.src}):{type:'text'};   // סרטון (27.11.2026): מתנגן עד הסוף
   if(t)o.title=t;if(b)o.body=b;
   if(Number(s.seconds)>=2)o.seconds=Math.round(Number(s.seconds));
   return o;
@@ -356,6 +357,23 @@ $('file').addEventListener('change',function(){
   })();
 });
 
+// ---------- סרטונים (29.11.2026) ----------
+var vpickCb=null;
+function pickVideo(cb){vpickCb=cb;var f=$('vfile');f.value='';f.click();}
+$('vfile').addEventListener('change',function(){
+  var f=(this.files||[])[0],cb=vpickCb;
+  if(!f||!cb)return;
+  var ext=((/\.([a-z0-9]+)$/i.exec(f.name)||[])[1]||'').toLowerCase();
+  var type=ext==='mp4'?'video/mp4':ext==='webm'?'video/webm':f.type;
+  if(type!=='video/mp4'&&type!=='video/webm'){toast('הסרטון "'+f.name+'" לא עלה: צריך קובץ MP4 (או WEBM)',true);return;}
+  if(f.size>24*1024*1024){toast('הסרטון "'+f.name+'" גדול מ-24MB ('+Math.round(f.size/1048576)+'MB). צריך לכווץ אותו קודם, למשל בשליחה לעצמך בוואטסאפ ושמירה מחדש.',true);return;}
+  toast('מעלה את הסרטון ('+Math.round(f.size/1048576)+'MB)… זה יכול לקחת דקה, לא לסגור את הדף',false,true);
+  api('POST','/api/video',f,type).then(function(j){
+    $('toast').hidden=true;cb(j.src,f.name.replace(/\.[a-z0-9]+$/i,''));
+    toast('הסרטון עלה. לא לשכוח ללחוץ "שמירה ועדכון המסך"');
+  },function(e){toast('הסרטון "'+f.name+'" לא עלה: '+(e.status===415?'צריך קובץ MP4 (או WEBM)':e.status===413?'הקובץ גדול מדי':e.message),true);});
+});
+
 // ---------- מנגינות ----------
 function inMusic(a){return (a||[]).filter(function(m){return m&&m.src;}).map(function(m){return {src:m.src,name:m.name||''};});}
 function outMusic(a){return a.map(function(m){return {src:m.src,name:m.name.trim()};});}
@@ -399,7 +417,7 @@ function musicList(box,list,isWin,onChange){
 function thumb(s){
   var t=h('div',{class:'thumb'});
   if(s.src){
-    t.appendChild(h('div',{class:'pic'},[h('img',{src:s.src,alt:''})]));
+    t.appendChild(h('div',{class:'pic'},[s.video?h('video',{src:s.src+'#t=3',muted:'',preload:'metadata'}):h('img',{src:s.src,alt:''})]));
     if(s.title.trim()||s.body.trim())t.appendChild(h('div',{class:'cap'},[h('b',{text:s.title}),h('span',{text:s.body})]));
   }else if(s.title.trim()||s.body.trim()){
     t.appendChild(h('div',{class:'txt'},[h('b',{text:s.title}),h('span',{text:s.body})]));
@@ -415,11 +433,13 @@ function slideList(box,list){
       tw.innerHTML='';
       tw.appendChild(thumb(s));tw.appendChild(h('div',{class:'num',text:String(i+1)}));
       tw.appendChild(h('div',{class:'picbtns'},[
+        s.video?h('button',{class:'btn ghost sm',type:'button',text:'החלפת סרטון',onclick:function(){pickVideo(function(src){
+            cfg.arch.unshift(JSON.parse(JSON.stringify(s)));renderArch();s.src=src;redraw();changed();toast('הסרטון הקודם נשמר בארכיון (בתחתית הדף). לא לשכוח לשמור');});}}):
         h('button',{class:'btn ghost sm',type:'button',text:s.src?'החלפת תמונה':'🖼 הוספת תמונה',
           onclick:function(){pick(false,function(a){
             if(s.src){cfg.arch.unshift(JSON.parse(JSON.stringify(s)));renderArch();toast('התמונה הקודמת נשמרה בארכיון (בתחתית הדף)');}
-            s.src=a[0];redraw();changed();});}}),
-        s.src?h('button',{class:'btn danger sm',type:'button',text:'בלי תמונה',onclick:function(){s.src='';redraw();changed();}}):null
+            s.src=a[0];s.video=false;redraw();changed();});}}),
+        s.src?h('button',{class:'btn danger sm',type:'button',text:s.video?'בלי סרטון':'בלי תמונה',onclick:function(){s.src='';s.video=false;redraw();changed();}}):null
       ]));
     }
     redraw();
@@ -450,7 +470,9 @@ function slideList(box,list){
       list.push(inSlide());slideList(box,list);changed();
       var c=box.querySelectorAll('.slide');c[c.length-1].querySelector('input').focus();}}),
     h('button',{class:'btn sm',type:'button',text:'+ תמונות',onclick:function(){
-      pick(true,function(a){a.forEach(function(src){list.push(inSlide({src:src}));});slideList(box,list);changed();});}})
+      pick(true,function(a){a.forEach(function(src){list.push(inSlide({src:src}));});slideList(box,list);changed();});}}),
+    h('button',{class:'btn sm',type:'button',text:'+ סרטון',title:'קובץ MP4 עד 24MB. מתנגן עד הסוף, עם קול אם אפשר',onclick:function(){
+      pickVideo(function(src,name){list.push(inSlide({type:'video',src:src,title:name}));slideList(box,list);changed();});}})
   ]));
 }
 
