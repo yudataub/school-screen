@@ -273,15 +273,16 @@ $('logout').addEventListener('click',function(){
 });
 
 // ---------- נתונים ----------
-function inSlide(s){s=s||{};return {src:s.src||'',title:s.title||'',body:s.body||'',seconds:s.seconds?String(s.seconds):'',video:s.type==='video',yt:s.type==='youtube'?(s.id||''):''};}
+function inSlide(s){s=s||{};return {src:s.src||'',title:s.title||'',body:s.body||'',seconds:s.seconds?String(s.seconds):'',video:s.type==='video',yt:s.type==='youtube'?(s.id||''):'',sound:s.sound!==false};}
 // יוטיוב (29.11.2026): מזהה בן 11 תווים מתוך קישור youtu.be / watch?v= / shorts / embed
 function ytId(u){u=String(u||'').trim();var m=/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(u);return m?m[1]:/^[A-Za-z0-9_-]{11}$/.test(u)?u:'';}
 function outSlide(s){
   var t=s.title.trim(),b=s.body.trim(),o;
-  if(s.yt){o={type:'youtube',id:s.yt};if(t)o.title=t;if(Number(s.seconds)>=2)o.seconds=Math.round(Number(s.seconds));return o;}
+  if(s.yt){o={type:'youtube',id:s.yt};if(t)o.title=t;if(!s.sound)o.sound=false;if(Number(s.seconds)>=2)o.seconds=Math.round(Number(s.seconds));return o;}
   if(!s.src&&!t&&!b)return null;
   o=s.video&&s.src?{type:'video',src:s.src}:s.src?(t||b?{type:'image-text',src:s.src}:{type:'image',src:s.src}):{type:'text'};   // סרטון (27.11.2026): מתנגן עד הסוף
   if(t)o.title=t;if(b)o.body=b;
+  if(o.type==='video'&&!s.sound)o.sound=false;   // "sound":false = הסרטון מתנגן בלי קול (29.11.2026)
   if(Number(s.seconds)>=2)o.seconds=Math.round(Number(s.seconds));
   return o;
 }
@@ -439,6 +440,8 @@ function slideList(box,list){
       tw.innerHTML='';
       tw.appendChild(thumb(s));tw.appendChild(h('div',{class:'num',text:String(i+1)}));
       tw.appendChild(h('div',{class:'picbtns'},[
+        s.yt||s.video?h('button',{class:'btn ghost sm',type:'button',title:'האם הסרטון מתנגן עם קול',text:s.sound?'🔊 עם קול':'🔇 בלי קול',
+          onclick:function(){s.sound=!s.sound;redraw();changed();}}):null,
         s.yt?h('button',{class:'btn ghost sm',type:'button',text:'החלפת קישור יוטיוב',onclick:function(){
             var id=ytId(prompt('הדביקו קישור לסרטון ביוטיוב:','https://youtu.be/'+s.yt));if(id){s.yt=id;redraw();changed();}}}):
         s.video?h('button',{class:'btn ghost sm',type:'button',text:'החלפת סרטון',onclick:function(){pickVideo(function(src){
