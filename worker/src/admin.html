@@ -166,6 +166,8 @@ label.f.narrow{flex:0 0 130px}
         <label class="f narrow">שניות לכל שקופית<input id="gSec" type="number" min="2" max="600"></label>
         <label class="f narrow">בדיקת עדכונים (דקות)<input id="gRef" type="number" min="1" max="120"></label>
         <label class="f narrow">עוצמת המנגינות (0–100)<input id="gVol" type="number" min="0" max="100"></label>
+        <label class="f" style="flex:0 0 230px">מעבר רגיל בין שקופיות<select id="gFx" class="sel"></select></label>
+        <a class="btn ghost sm" id="gFxSee" target="_blank" rel="noopener" style="align-self:flex-end" title="פותח את המסך בחלון חדש, עם המעבר הזה ו-4 שניות לשקופית">👁 לראות את המעבר</a>
       </div>
     </section>
 
@@ -273,22 +275,23 @@ $('logout').addEventListener('click',function(){
 });
 
 // ---------- נתונים ----------
-function inSlide(s){s=s||{};return {src:s.src||'',title:s.title||'',body:s.body||'',seconds:s.seconds?String(s.seconds):'',video:s.type==='video',yt:s.type==='youtube'?(s.id||''):'',sound:s.sound!==false};}
+function inSlide(s){s=s||{};return {fx:s.transition||'',src:s.src||'',title:s.title||'',body:s.body||'',seconds:s.seconds?String(s.seconds):'',video:s.type==='video',yt:s.type==='youtube'?(s.id||''):'',sound:s.sound!==false};}
 // יוטיוב (29.11.2026): מזהה בן 11 תווים מתוך קישור youtu.be / watch?v= / shorts / embed
 function ytId(u){u=String(u||'').trim();var m=/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(u);return m?m[1]:/^[A-Za-z0-9_-]{11}$/.test(u)?u:'';}
 function outSlide(s){
   var t=s.title.trim(),b=s.body.trim(),o;
-  if(s.yt){o={type:'youtube',id:s.yt};if(t)o.title=t;if(!s.sound)o.sound=false;if(Number(s.seconds)>=2)o.seconds=Math.round(Number(s.seconds));return o;}
+  if(s.yt){o={type:'youtube',id:s.yt};if(t)o.title=t;if(!s.sound)o.sound=false;if(Number(s.seconds)>=2)o.seconds=Math.round(Number(s.seconds));if(s.fx)o.transition=s.fx;return o;}
   if(!s.src&&!t&&!b)return null;
   o=s.video&&s.src?{type:'video',src:s.src}:s.src?(t||b?{type:'image-text',src:s.src}:{type:'image',src:s.src}):{type:'text'};   // סרטון (27.11.2026): מתנגן עד הסוף
   if(t)o.title=t;if(b)o.body=b;
   if(o.type==='video'&&!s.sound)o.sound=false;   // "sound":false = הסרטון מתנגן בלי קול (29.11.2026)
   if(Number(s.seconds)>=2)o.seconds=Math.round(Number(s.seconds));
+  if(s.fx)o.transition=s.fx;          // מעבר לשקופית הזו (2.12.2026)
   return o;
 }
 function inCfg(c){
   c=c||{};
-  return {schoolName:c.schoolName||'',slideSeconds:String(c.slideSeconds||10),refreshMinutes:String(c.refreshMinutes||5),
+  return {schoolName:c.schoolName||'',slideSeconds:String(c.slideSeconds||10),refreshMinutes:String(c.refreshMinutes||5),transition:c.transition||'fade',
     def:(c['default']||[]).map(inSlide),defMusic:inMusic(c.defaultMusic),volume:String(c.musicVolume==null?60:c.musicVolume),arch:(c.archive||[]).map(inSlide),
     wins:(c.breaks||[]).map(function(b){
       return {name:b.name||'',days:(b.days||[]).map(Number),start:b.start||'',end:b.end||'',slides:(b.slides||[]).map(inSlide),music:inMusic(b.music)};
@@ -300,6 +303,7 @@ function outCfg(){
   return {schoolName:cfg.schoolName.trim(),
     slideSeconds:Math.max(2,Math.round(Number(cfg.slideSeconds))||10),
     refreshMinutes:Math.max(1,Math.round(Number(cfg.refreshMinutes))||5),
+    transition:cfg.transition||'fade',
     'default':keep(cfg.def),
     defaultMusic:outMusic(cfg.defMusic),
     musicVolume:cfg.volume===''?60:Math.min(100,Math.max(0,Math.round(Number(cfg.volume))||0)),
@@ -417,6 +421,22 @@ function musicList(box,list,isWin,onChange){
     var f=$('afile');f.value='';f.click();}}));
 }
 
+// ---------- מעברים (2.12.2026) – אותם שמות כמו ב-FX בדף המסך ----------
+var FXLIST=[['fade','דהייה'],['cut','בלי מעבר (חיתוך)'],['push-l','דחיפה שמאלה'],['push-r','דחיפה ימינה'],
+  ['push-u','גלילה למעלה'],['push-d','גלילה למטה'],['cover','כיסוי'],['uncover','חשיפה'],['wipe','ניגוב'],
+  ['curtain','וילון (מלמעלה)'],['split','פיצול מהאמצע'],['circle','עיגול'],['diamond','יהלום'],['blinds','תריסים'],
+  ['bars','פסים'],['checker','לוח שחמט'],['clock','שעון'],['zoom','התקרבות'],['fly','טיסה פנימה'],['flash','הבזק'],
+  ['dissolve','התמוססות'],['flip','היפוך'],['cube','קובייה'],['gallery','גלריה'],['ferris','גלגל ענק'],
+  ['vortex','מערבולת'],['fall','נפילה'],['peel','קילוף']];
+var SCREEN_URL='https://www.kol-toda.co.il/screen/';
+function fxOptions(sel,first){
+  sel.innerHTML='';
+  (first||[]).concat([['random','🎲 כל פעם מעבר אחר']]).concat(FXLIST).forEach(function(o){sel.appendChild(h('option',{value:o[0],text:o[1]}));});
+  return sel;
+}
+function fxSee(v){return SCREEN_URL+'?fx='+encodeURIComponent(v||'fade')+'&sec=4&test=1';}
+fxOptions($('gFx'));
+
 // ---------- שקופיות ----------
 function thumb(s){
   var t=h('div',{class:'thumb'});
@@ -461,10 +481,13 @@ function slideList(box,list){
     }
     var sec=field('שניות','seconds','רגיל');sec.className='f narrow';
     sec.firstElementChild.type='number';sec.firstElementChild.min=2;
+    var fxSel=fxOptions(h('select',{class:'sel',title:'איך השקופית הזו נכנסת למסך'}),[['','רגיל (מההגדרות הכלליות)']]);
+    fxSel.value=s.fx;fxSel.addEventListener('change',function(){s.fx=fxSel.value;changed();});
+    var fxf=h('label',{class:'f',style:'flex:0 0 200px'},['מעבר',fxSel]);
     box.appendChild(h('div',{class:'slide'},[
       tw,
       h('div',{class:'fields'},[
-        h('div',{class:'grid'},[field('כותרת','title',s.src?'כיתוב לתמונה (לא חובה)':'למשל: טוב להודות לה\''),sec]),
+        h('div',{class:'grid'},[field('כותרת','title',s.src?'כיתוב לתמונה (לא חובה)':'למשל: טוב להודות לה\''),sec,fxf]),
         field('טקסט','body','לא חובה. Enter יורד שורה.',true)
       ]),
       h('div',{class:'tools'},[
@@ -476,6 +499,18 @@ function slideList(box,list){
       ])
     ]));
   });
+  if(list.length>1){
+    var all=fxOptions(h('select',{class:'sel'}),[['','רגיל (מההגדרות הכלליות)']]);
+    var same=list.every(function(x){return x.fx===list[0].fx;});all.value=same?list[0].fx:'';
+    box.appendChild(h('div',{class:'adders',style:'align-items:center;background:#f6f3ff;border-radius:10px;padding:8px 10px'},[
+      h('span',{class:'lbl',style:'margin:0',text:'✨ מעבר לכל '+list.length+' השקופיות כאן:'}),all,
+      h('button',{class:'btn sm',type:'button',text:'להחיל על כולן',onclick:function(){
+        list.forEach(function(x){x.fx=all.value;});slideList(box,list);changed();
+        toast('המעבר עודכן בכל השקופיות. לא לשכוח ללחוץ "שמירה ועדכון המסך"');}}),
+      h('a',{class:'btn ghost sm',target:'_blank',rel:'noopener',text:'👁 לראות',title:'פותח את המסך בחלון חדש עם המעבר הזה',
+        onclick:function(e){e.currentTarget.href=fxSee(all.value||cfg.transition);}})
+    ]));
+  }
   box.appendChild(h('div',{class:'adders'},[
     h('button',{class:'btn sm',type:'button',text:'+ שקופית טקסט',onclick:function(){
       list.push(inSlide());slideList(box,list);changed();
@@ -647,6 +682,8 @@ function showNow(){
 function render(){
   bind('gName','schoolName');bind('gSec','slideSeconds');bind('gRef','refreshMinutes');
   bind('gVol','volume');
+  var gf=$('gFx');gf.value=cfg.transition;gf.onchange=function(){cfg.transition=gf.value;changed();$('gFxSee').href=fxSee(gf.value);};
+  $('gFxSee').href=fxSee(cfg.transition);
   slideList($('defSlides'),cfg.def);
   musicList($('defMusic'),cfg.defMusic,false,changed);
   renderWins();renderArch();galTargets();changed();showNow();
